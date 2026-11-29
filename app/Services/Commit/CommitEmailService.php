@@ -25,7 +25,7 @@ class CommitEmailService
         private CommitPdfService $pdfs,
     ) {}
 
-    public function send(PurchaseOrder $order): void
+    public function send(PurchaseOrder $order, ?array $receivedNow = null): void
     {
         $config = DB::table('Configuration')->first();
         if (!$config) {
@@ -67,7 +67,7 @@ class CommitEmailService
             $perspective = $policy->perspective($order, (int) $storeId);
             $subject     = $this->subjectFor($order, $perspective, $fromStore, $toStore);
             $senderName  = $policy->senderStoreName($order, $perspective);
-            $pdf         = $this->pdfBuilder->build($order, $perspective);
+            $pdf         = $this->pdfBuilder->build($order, $perspective, $receivedNow);
 
             $to = $this->uniqueEmails($records->pluck('email')->all());
             $toKeys = array_map('strtolower', $to);
