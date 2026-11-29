@@ -7,7 +7,14 @@
 @section('qtyColumns')
     <th>Qty Ordered</th>
     <th>Qty Issued</th>
-    <th>Qty Received</th>
+    @if($showReceivedNow ?? false)
+        <th>Received Now</th>
+    @endif
+    <th>Total Received</th>
+    @if($showReceipts ?? false)
+        <th>Receipt Qty</th>
+        <th>Receipt Time</th>
+    @endif
     <th>Diff</th>
 @endsection
 
