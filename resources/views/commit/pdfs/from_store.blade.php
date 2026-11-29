@@ -1,8 +1,8 @@
 @extends('commit.pdfs.layout')
 
-@section('docTitle', 'Stock Out Transfer Note')
+@section('docTitle', 'Transfer Out Note')
 
-@section('headerTitle', 'Stock Out Transfer Note')
+@section('headerTitle', 'Transfer Out Note')
 
 @section('qtyColumns')
     <th>Qty Ordered</th>

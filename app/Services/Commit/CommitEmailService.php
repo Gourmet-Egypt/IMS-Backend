@@ -115,8 +115,8 @@ class CommitEmailService
     private function subjectFor(PurchaseOrder $order, string $perspective, string $from, string $to): string
     {
         return match ($perspective) {
-            'from_store' => "Stock Out Transfer Note from {$from} to {$to}",
-            'to_store'   => "Stock Transfer Note from {$from} to {$to}",
+            'from_store' => "Transfer Out Note from {$from} to {$to}",
+            'to_store'   => "Transfer In Note from {$from} to {$to}",
             'return_to_supplier' => "Return to Supplier from {$from} to {$to}",
             default      => "Purchase Order from {$from} to {$to}",
         };
