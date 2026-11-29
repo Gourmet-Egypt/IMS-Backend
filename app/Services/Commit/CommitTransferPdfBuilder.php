@@ -94,6 +94,39 @@ class CommitTransferPdfBuilder
     }
 
     /**
+     * One receipt per row: the item's batch rows take the receipts in order,
+     * and extra receipts get rows of their own under the item.
+     */
+    private function spreadReceipts(array &$items, int $firstRow, array $receipts): void
+    {
+        $lastRow = count($items) - 1;
+
+        foreach (array_values($receipts) as $i => $receipt) {
+            $row = $firstRow + $i;
+
+            if ($row > $lastRow) {
+                $items[] = [
+                    'lookupcode' => $items[$firstRow]['lookupcode'],
+                    'description' => $items[$firstRow]['description'],
+                    'quantity_requested' => null,
+                    'quantity_received' => null,
+                    'quantity_received_to_date' => null,
+                    'quantity_received_now' => null,
+                    'quantity_IN' => null,
+                    'production_date' => null,
+                    'expire_date' => null,
+                    'quantity_issued' => null,
+                    'diff' => null,
+                    'sn' => null,
+                ];
+                $row = count($items) - 1;
+            }
+
+            $items[$row]['receipt'] = $receipt;
+        }
+    }
+
+    /**
      * One row per batch. Diff is a reconciliation total, so it is shown only on
      * the last batch row of an item (null on the others), like quantity_requested
      * is shown only on the first row.
@@ -144,6 +177,7 @@ class CommitTransferPdfBuilder
                 continue;
             }
 
+            $firstRow = count($items);
             $cumulativeIssued = 0;
             $isFirstRow = true;
             $lastIndex = $entry->infos->count() - 1;
@@ -165,7 +199,6 @@ class CommitTransferPdfBuilder
                     'quantity_received' => $entry->QuantityReceived,
                     'quantity_received_to_date' => $isFirstRow ? $entry->QuantityReceivedToDate : null,
                     'quantity_received_now' => $isFirstRow ? $entryReceivedNow : null,
-                    'receipts' => $isFirstRow ? $entryReceipts : null,
                     'quantity_IN' => $info->quantity_IN ?? 0,
                     'production_date' => $info->production_date,
                     'expire_date' => $info->expire_date,
@@ -185,7 +218,6 @@ class CommitTransferPdfBuilder
                     'quantity_received' => $entry->QuantityReceived,
                     'quantity_received_to_date' => $entry->QuantityReceivedToDate,
                     'quantity_received_now' => $entryReceivedNow,
-                    'receipts' => $entryReceipts,
                     'quantity_IN' => 0,
                     'production_date' => null,
                     'expire_date' => null,
@@ -193,6 +225,10 @@ class CommitTransferPdfBuilder
                     'diff' => $perspective !== 'to_store' && $perspective !== 'default' ? -$quantityRequested : $receivedToDate,
                     'sn' => null,
                 ];
+            }
+
+            if ($entryReceipts !== null) {
+                $this->spreadReceipts($items, $firstRow, $entryReceipts);
             }
         }
 
