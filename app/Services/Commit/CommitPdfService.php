@@ -21,10 +21,10 @@ class CommitPdfService
      * Build the stored/printed PDF (one canonical perspective per PO), save it,
      * record it, and return the storage path.
      */
-    public function generate(PurchaseOrder $order): string
+    public function generate(PurchaseOrder $order, ?array $receivedNow = null): string
     {
         $perspective = $this->canonicalPerspective($order);
-        $pdf = $this->builder->build($order, $perspective);
+        $pdf = $this->builder->build($order, $perspective, $receivedNow);
 
         $fileName  = $this->filePrefix($perspective) . "_{$order->PONumber}_" . time() . ".pdf";
         $path      = "pdfs/purchase_order/{$order->PONumber}/{$fileName}";

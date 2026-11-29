@@ -37,14 +37,14 @@ class CommitService
         private StrategyFactory $strategies,
         private CommitApiClient $api,
         private CommitPdfService $pdfs,
+        private CommitReceiptLog $receipts,
     ) {}
 
     public function commit(PurchaseOrder $order, Request $request): JsonResponse
     {
         try {
             $ctx = $this->prepare($order, $request);   // resolve strategy + validate
-            $this->storeInvoices($ctx);
-            $this->commitUnderLock($ctx);               // guard -> build -> gateway
+            $receivedNow = $this->commitUnderLock($ctx); // guard -> build -> gateway
         } catch (ValidationException $e) {
             return $this->error(
                 status: Response::HTTP_UNPROCESSABLE_ENTITY,
@@ -54,7 +54,9 @@ class CommitService
             return $this->error(status: $e->httpStatus, message: $e->getMessage());
         }
 
-        $this->dispatchPostCommit($order->refresh());
+        $this->storeInvoices($ctx);                    // only once RMS accepted it
+
+        $this->dispatchPostCommit($order->refresh(), $receivedNow);
 
         return $this->success(
             status: Response::HTTP_OK,
@@ -100,12 +102,22 @@ class CommitService
         return $ctx;
     }
 
+    /**
+     * Runs after the commit succeeded, so a storage failure is only logged:
+     * reporting an error would make the user commit the same order again.
+     */
     private function storeInvoices(CommitContext $ctx): void
     {
         $files = $ctx->request->file('invoices', []);
 
-        if ($ctx->strategy instanceof SupplierStrategy && !empty($files)) {
+        if (!$ctx->strategy instanceof SupplierStrategy || empty($files)) {
+            return;
+        }
+
+        try {
             $this->pdfs->storeInvoices($ctx->order, $files);
+        } catch (\Throwable $e) {
+            Log::error("PO {$ctx->order->ID} invoice storage failed", ['error' => $e->getMessage()]);
         }
     }
 
@@ -113,7 +125,7 @@ class CommitService
      * The single concurrency window: acquire the lock, re-read status to reject
      * an already-committed order, build the payload, and call the gateway.
      */
-    private function commitUnderLock(CommitContext $ctx): void
+    private function commitUnderLock(CommitContext $ctx): ?array
     {
         $lock = Cache::lock("po_commit_{$ctx->order->ID}", 60);
 
@@ -127,6 +139,8 @@ class CommitService
         try {
             $this->guardNotAlreadyCommitted($ctx);
 
+            $marker = $this->receivedMarker($ctx);
+
             $this->api->commit(
                 $ctx->strategy->endpoint($ctx),
                 $ctx->strategy->buildPayload($ctx)
@@ -134,6 +148,8 @@ class CommitService
 
             PurchaseOrderProcessStart::where('purchase_order_id', $ctx->order->ID)
                 ->update(['end_date' => now()]);
+
+            return $this->receivedSince($ctx, $marker);
         } finally {
             $lock->release();
         }
@@ -143,6 +159,34 @@ class CommitService
      * Idempotency guard. The external API owns `status` (0 open, 1 partial,
      * 2 closed); we only read it. A closed order is never re-committed.
      */
+    /**
+     * The receipt log only labels the PDF; a lookup failure must never block
+     * or fail a commit, so it degrades to "unknown" (null).
+     */
+    private function receivedMarker(CommitContext $ctx): ?int
+    {
+        try {
+            return $this->receipts->marker($ctx);
+        } catch (\Throwable $e) {
+            Log::warning("PO {$ctx->order->ID} receipt log marker failed", ['error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
+    private function receivedSince(CommitContext $ctx, ?int $marker): ?array
+    {
+        if ($marker === null) {
+            return null;
+        }
+
+        try {
+            return $this->receipts->receivedSince($ctx, $marker);
+        } catch (\Throwable $e) {
+            Log::warning("PO {$ctx->order->ID} receipt log read failed", ['error' => $e->getMessage()]);
+            return null;
+        }
+    }
+
     private function guardNotAlreadyCommitted(CommitContext $ctx): void
     {
         $status = (int) PurchaseOrder::whereKey($ctx->order->ID)->value('status');
@@ -160,16 +204,16 @@ class CommitService
      * jobs, so a failure in one never blocks the other. Nothing runs without
      * a PDF; failures are logged.
      */
-    private function dispatchPostCommit(PurchaseOrder $order): void
+    private function dispatchPostCommit(PurchaseOrder $order, ?array $receivedNow): void
     {
         $orderId = $order->ID;
 
         Bus::chain([
-            new GeneratePdfJob($order),
-            function () use ($orderId) {
+            new GeneratePdfJob($order, $receivedNow),
+            function () use ($orderId, $receivedNow) {
                 $order = PurchaseOrder::findOrFail($orderId);
                 PrintJob::dispatch($order);
-                SendEmailsJob::dispatch($order);
+                SendEmailsJob::dispatch($order, $receivedNow);
             },
         ])->catch(function (\Throwable $e) use ($order) {
             Log::error("PO {$order->ID} post-commit chain failed", ['error' => $e->getMessage()]);

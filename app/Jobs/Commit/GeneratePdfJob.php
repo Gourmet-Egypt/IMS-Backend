@@ -18,10 +18,13 @@ class GeneratePdfJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public PurchaseOrder $order) {}
+    /**
+     * @param array<int, float>|null $receivedNow quantity this commit received per entry ID (null = unknown)
+     */
+    public function __construct(public PurchaseOrder $order, public ?array $receivedNow = null) {}
 
     public function handle(CommitPdfService $pdf): void
     {
-        $pdf->generate($this->order);
+        $pdf->generate($this->order, $this->receivedNow);
     }
 }

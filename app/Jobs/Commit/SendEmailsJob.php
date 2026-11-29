@@ -18,10 +18,13 @@ class SendEmailsJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public PurchaseOrder $order) {}
+    /**
+     * @param array<int, float>|null $receivedNow quantity this commit received per entry ID (null = unknown)
+     */
+    public function __construct(public PurchaseOrder $order, public ?array $receivedNow = null) {}
 
     public function handle(CommitEmailService $emails): void
     {
-        $emails->send($this->order);
+        $emails->send($this->order, $this->receivedNow);
     }
 }
