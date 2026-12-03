@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasStoreRelations;
+use App\Models\Relations\BelongsToIntegerKey;
 use App\Models\Relations\HasOneInStore;
 use Illuminate\Database\Eloquent\Model;
 
@@ -49,7 +50,9 @@ class PurchaseOrderEntry extends Model
      */
     public function itemById()
     {
-        return $this->belongsTo(Item::class, 'ItemID', 'ID');
+        return new BelongsToIntegerKey(
+            $this->newRelatedInstance(Item::class)->newQuery(), $this, 'ItemID', 'ID', 'itemById',
+        );
     }
 
     public function infos()
