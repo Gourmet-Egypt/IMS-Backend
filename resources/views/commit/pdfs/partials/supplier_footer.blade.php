@@ -1,7 +1,7 @@
 <div style="page-break-inside: avoid;">
 @if(in_array($perspective, ['supplier', 'return_to_supplier']))
     @php($received = $items->filter(fn ($i) => ($i->quantity_received_to_date ?? 0) > 0)->count())
-    @php($missing = isset($missingItems) ? $missingItems->count() : $items->filter(fn ($i) => $i->quantity_requested !== null && ($i->quantity_received_to_date ?? 0) < $i->quantity_requested)->count())
+    @php($missing = $missingCount ?? $items->filter(fn ($i) => $i->quantity_requested !== null && ($i->quantity_received_to_date ?? 0) < $i->quantity_requested)->count())
     <table class="info-table totals">
         <tr>
             <td><span class="bold1">Total count of Received: </span>{{ $received }}</td>

@@ -83,6 +83,8 @@ class CommitTransferPdfBuilder
             'showReceipts' => $history !== null,
             'missingItems' => $missingItems,
             'partialSupplier' => $partialSupplier,
+            // A partial note lists only this receipt, but counts every short item.
+            'missingCount' => $partialSupplier ? $this->missingItems($order)->count() : null,
         ]);
 
         // Always A4 for printer compatibility (the A5 template is A4 with content
