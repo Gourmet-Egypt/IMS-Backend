@@ -10,6 +10,11 @@
 
 @section('qtyColumns')
     <th>Qty Ordered</th>
+    @if($partialSupplier ?? false)
+        <th>Last Received</th>
+        <th>Total Received</th>
+        <th>Remaining</th>
+    @else
     @if($showReceivedNow ?? false)
         <th>Received Now</th>
     @endif
@@ -17,6 +22,7 @@
     @if($showReceipts ?? false)
         <th>Receipt Qty</th>
         <th>Receipt Time</th>
+    @endif
     @endif
 @endsection
 

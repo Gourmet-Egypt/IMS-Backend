@@ -47,6 +47,20 @@ class CommitTransferPdfBuilder
 
         $items = $this->transformItems($order, $perspective, $receivedNow, $history, $onlyReceivedNow);
 
+        // Closing a receipt: short lines get their own table, and lines with
+        // nothing received are listed only there.
+        $missingItems = null;
+        if ($closed && $this->tracksReceipts($perspective)) {
+            $missingItems = $this->missingItems($order);
+            $items = $items->reject(fn ($item) => $item->not_received)->values();
+        }
+
+        // Partial supplier receipt: one summary row per item.
+        $partialSupplier = !$closed && $perspective === 'supplier';
+        if ($partialSupplier) {
+            $items = $this->summaryRows($order, $receivedNow);
+        }
+
         $paperSize = strtoupper(config('app.pdf_paper_size', 'A4'));
         $styleView = $paperSize === 'A5' ? 'commit.pdfs.styles.a5' : 'commit.pdfs.styles.a4';
 
@@ -67,6 +81,8 @@ class CommitTransferPdfBuilder
             'styleView' => $styleView,
             'showReceivedNow' => $receivedNow !== null,
             'showReceipts' => $history !== null,
+            'missingItems' => $missingItems,
+            'partialSupplier' => $partialSupplier,
         ]);
 
         // Always A4 for printer compatibility (the A5 template is A4 with content
@@ -79,6 +95,65 @@ class CommitTransferPdfBuilder
     private function tracksReceipts(string $perspective): bool
     {
         return in_array($perspective, ['to_store', 'default', 'supplier'], true);
+    }
+
+    /** Ordered quantity: the transfer request's, when there is one. */
+    private function quantityRequested($entry)
+    {
+        $match = $entry->transferRequest?->items?->first(fn ($item) => $item->ID === $entry->ItemID);
+
+        return $match->pivot->quantity ?? $entry->QuantityOrdered;
+    }
+
+    /**
+     * Lines received short of what was ordered (or issued, if more was issued).
+     */
+    private function missingItems(PurchaseOrder $order)
+    {
+        return $order->entries->map(function ($entry) {
+            $requested = (float) $this->quantityRequested($entry);
+            $expected = max($requested, (float) $entry->infos->sum('quantity_issued'));
+            $received = (float) $entry->QuantityReceivedToDate;
+
+            return (object) [
+                'lookupcode' => $entry->itemById->ItemLookupCode ?? '',
+                'description' => $entry->ItemDescription,
+                'quantity_requested' => $requested,
+                'quantity_received_to_date' => $received,
+                'remaining' => $expected - $received,
+            ];
+        })->filter(fn ($item) => $item->remaining > 0.0001)->values();
+    }
+
+    /**
+     * One row per item received by this commit, with the dates of its latest
+     * batch. When the receipt log is unknown, every ordered or received item is
+     * listed and the last received quantity is left blank.
+     */
+    private function summaryRows(PurchaseOrder $order, ?array $receivedNow)
+    {
+        return $order->entries->filter(function ($entry) use ($receivedNow) {
+            if ($receivedNow !== null) {
+                return (float) ($receivedNow[$entry->ID] ?? 0) != 0;
+            }
+
+            return (float) $entry->QuantityOrdered != 0 || (float) $entry->QuantityReceivedToDate != 0;
+        })->map(function ($entry) use ($receivedNow) {
+            $requested = (float) $this->quantityRequested($entry);
+            $received = (float) $entry->QuantityReceivedToDate;
+            $latest = $entry->infos->sortBy('created_at')->last();
+
+            return (object) [
+                'lookupcode' => $entry->itemById->ItemLookupCode ?? '',
+                'description' => $entry->ItemDescription,
+                'quantity_requested' => $requested,
+                'quantity_received_now' => $receivedNow === null ? null : (float) ($receivedNow[$entry->ID] ?? 0),
+                'quantity_received_to_date' => $received,
+                'remaining' => max(0, $requested - $received),
+                'production_date' => $latest?->production_date,
+                'expire_date' => $latest?->expire_date,
+            ];
+        })->values();
     }
 
     /** The receipt history only labels the PDF; a failure leaves its columns out. */
@@ -159,17 +234,7 @@ class CommitTransferPdfBuilder
                 continue;
             }
 
-            $quantityRequested = $entry->QuantityOrdered;
-
-            if ($entry->transferRequest && $entry->transferRequest->items) {
-                $matchingItem = $entry->transferRequest->items->first(
-                    fn ($item) => $item->ID === $entry->ItemID
-                );
-
-                if ($matchingItem && isset($matchingItem->pivot->quantity)) {
-                    $quantityRequested = $matchingItem->pivot->quantity;
-                }
-            }
+            $quantityRequested = $this->quantityRequested($entry);
 
             if ($perspective === 'from_store'
                 && (float) $quantityRequested == 0
@@ -229,6 +294,10 @@ class CommitTransferPdfBuilder
 
             if ($entryReceipts !== null) {
                 $this->spreadReceipts($items, $firstRow, $entryReceipts);
+            }
+
+            for ($row = $firstRow; $row < count($items); $row++) {
+                $items[$row]['not_received'] = $receivedToDate <= 0;
             }
         }
 
