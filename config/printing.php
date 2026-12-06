@@ -11,7 +11,7 @@ return [
         'enabled' => true,
         'ip' => env('PRINTER_IP', '127.0.0.1'),
         'port' => 9100,
-        'copies' => 1,
+        'copies' => 2,
         'temp_path' => storage_path('app/temp/printing'),
         'cleanup_after_hours' => 24,
         'job_timeout' => 120,
