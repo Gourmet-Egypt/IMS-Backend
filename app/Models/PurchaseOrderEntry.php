@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasStoreRelations;
 use App\Models\Relations\BelongsToIntegerKey;
+use App\Models\Relations\HasManyIntegerKey;
 use App\Models\Relations\HasOneInStore;
 use Illuminate\Database\Eloquent\Model;
 
@@ -57,7 +58,11 @@ class PurchaseOrderEntry extends Model
 
     public function infos()
     {
-        return $this->hasMany(TransferredItemInfo::class, 'purchase_order_entry_id', 'ID');
+        $instance = $this->newRelatedInstance(TransferredItemInfo::class);
+
+        return new HasManyIntegerKey(
+            $instance->newQuery(), $this, $instance->getTable().'.purchase_order_entry_id', 'ID',
+        );
     }
 
     public function getTotalCostAttribute()
