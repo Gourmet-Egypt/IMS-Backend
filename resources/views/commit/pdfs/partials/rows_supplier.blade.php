@@ -3,7 +3,11 @@
         <td>{{ $item->lookupcode }}</td>
         <td>{{ $item->description }}</td>
         <td>{{ $item->quantity_requested !== null ? number_format($item->quantity_requested, 1) : '' }}</td>
-        @if(($perspective ?? null) === 'supplier')
+        @if($partialSupplier ?? false)
+            <td>{{ $item->quantity_received_now !== null ? number_format($item->quantity_received_now, 1) : '' }}</td>
+            <td>{{ number_format($item->quantity_received_to_date, 1) }}</td>
+            <td>{{ number_format($item->remaining, 1) }}</td>
+        @elseif(($perspective ?? null) === 'supplier')
             @if($showReceivedNow ?? false)
                 <td>{{ $item->quantity_received_now !== null ? number_format($item->quantity_received_now, 1) : '' }}</td>
             @endif

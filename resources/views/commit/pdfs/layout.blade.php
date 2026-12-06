@@ -49,8 +49,9 @@
         @yield('itemRows')
         </tbody>
     </table>
+    @include('commit.pdfs.partials.missing_items')
     @section('footer')
-    <div class="footer">
+    <div class="footer" style="page-break-inside: avoid;">
         <table class="footer-table">
             <tr class="footer-tr">
                 <td>
