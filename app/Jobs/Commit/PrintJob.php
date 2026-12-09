@@ -22,6 +22,6 @@ class PrintJob implements ShouldQueue
 
     public function handle(CommitPrintService $printer): void
     {
-        $printer->print($this->order, 2);
+        $printer->print($this->order, (int) config('printing.printers.copies', 2));
     }
 }
