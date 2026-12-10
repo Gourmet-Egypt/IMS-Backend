@@ -50,7 +50,8 @@ class PurchaseOrderController extends Controller
     public function offline(Request $request): \Illuminate\Http\JsonResponse
     {
         $query = PurchaseOrder::Type()
-            ->with(['condition', 'entries', 'entries.infos', 'entries.itemById']);
+            ->with(['condition', 'entries', 'entries.infos', 'entries.itemById'])
+            ->where('DateCreated', '>=', '2026-01-01');
 
         if ($request->has('status')) {
             $query->where('status', $request->input('status'));
