@@ -59,7 +59,7 @@ class PurchaseOrderController extends Controller
             $query->where('status', '!=', 2);
         }
 
-        $purchaseOrders = $query->paginate(15)->withQueryString();
+        $purchaseOrders = $query->orderBy('ID')->paginate(15)->withQueryString();
 
         return $this->AppSuccessPaginated(
             status: Response::HTTP_OK,
