@@ -46,22 +46,6 @@ trait Responses{
         ]);
     }
 
-    public function appSuccessCursorPaginated(int $status, string $message, object $data)
-    {
-        return response()->json([
-            'status' => $status,
-            'message' => $message,
-            'data' => [
-                'page' => $data->items(),
-                'pagination' => [
-                    'per_page' => $data->perPage(),
-                    'next_page_url' => $data->nextPageUrl(),
-                    'prev_page_url' => $data->previousPageUrl(),
-                ],
-            ],
-        ]);
-    }
-
     public function appSuccessPaginated(int $status = 200, string $message = 'Success', array|object $data)
     {
         $currentPage = $data->currentPage();

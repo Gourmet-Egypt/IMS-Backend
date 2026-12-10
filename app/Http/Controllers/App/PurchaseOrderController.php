@@ -59,9 +59,9 @@ class PurchaseOrderController extends Controller
             $query->where('status', '!=', 2);
         }
 
-        $purchaseOrders = $query->orderBy('ID')->cursorPaginate(15)->withQueryString();
+        $purchaseOrders = $query->paginate(15)->withQueryString();
 
-        return $this->appSuccessCursorPaginated(
+        return $this->AppSuccessPaginated(
             status: Response::HTTP_OK,
             message: 'Purchase Orders Retrieved Successfully',
             data: PurchaseOrderResource::collection($purchaseOrders),
