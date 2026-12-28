@@ -10,9 +10,11 @@
     @if($showReceivedNow ?? false)
         <th>Received Now</th>
     @endif
-    <th>Total Received</th>
     @if($showReceipts ?? false)
         <th>Receipt Qty</th>
+    @endif
+    <th>Total Received</th>
+    @if($showReceipts ?? false)
         <th>Receipt Time</th>
     @endif
     <th>Diff</th>

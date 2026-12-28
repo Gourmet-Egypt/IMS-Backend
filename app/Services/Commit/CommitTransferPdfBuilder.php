@@ -3,6 +3,7 @@
 namespace App\Services\Commit;
 
 use App\Models\PurchaseOrder;
+use App\Models\TransferRequest;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -53,6 +54,10 @@ class CommitTransferPdfBuilder
         if ($closed && $this->tracksReceipts($perspective)) {
             $missingItems = $this->missingItems($order);
             $items = $items->reject(fn ($item) => $item->not_received)->values();
+        } elseif ($perspective === 'from_store') {
+            // Ordered items with nothing issued are listed only in the missing table.
+            $missingItems = $this->notIssuedItems($order);
+            $items = $items->reject(fn ($item) => $item->not_issued)->values();
         }
 
         // Partial supplier receipt: one summary row per item.
@@ -77,6 +82,10 @@ class CommitTransferPdfBuilder
             'purchaseOrder' => $order,
             'items' => $items,
             'condition' => $order->transfer_condition,
+            // What the receiver leaves empty is taken from the sender's details.
+            'permitNumber' => $order->condition?->delivery_permit_number ?: $order->originCondition?->delivery_permit_number,
+            'itemTemp' => $order->condition?->item_temp ?: $order->originCondition?->item_temp,
+            'receiverName' => $perspective === 'to_store' ? $this->receiverName($order) : null,
             'perspective' => $perspective,
             'styleView' => $styleView,
             'showReceivedNow' => $receivedNow !== null,
@@ -127,6 +136,50 @@ class CommitTransferPdfBuilder
         })->filter(fn ($item) => $item->remaining > 0.0001)->values();
     }
 
+    /** RMS sets QuantityReceivedToDate on commit, even for lines without batch records. */
+    private function isIssued($entry): bool
+    {
+        return (float) $entry->infos->sum('quantity_issued') > 0
+            || (float) $entry->QuantityReceivedToDate > 0;
+    }
+
+    /**
+     * Transfer Out: ordered items with nothing issued. RMS deletes those lines
+     * from the order when it commits, so they are read from the transfer request.
+     * Null when there is no request to compare with and no unissued line is left:
+     * the count is then unknown, not zero.
+     */
+    private function notIssuedItems(PurchaseOrder $order)
+    {
+        $issuedIds = $order->entries
+            ->filter(fn ($entry) => $this->isIssued($entry))
+            ->map(fn ($entry) => (int) $entry->ItemID)
+            ->all();
+
+        $request = TransferRequest::with('items')
+            ->where('purchase_order_id', (string) $order->ID)
+            ->first();
+
+        $ordered = $order->entries->map(fn ($entry) => (object) [
+            'item_id' => (int) $entry->ItemID,
+            'lookupcode' => $entry->itemById->ItemLookupCode ?? '',
+            'description' => $entry->ItemDescription,
+            'quantity_requested' => (float) $this->quantityRequested($entry),
+        ])->toBase()->concat(($request?->items ?? collect())->map(fn ($item) => (object) [
+            'item_id' => (int) $item->ID,
+            'lookupcode' => $item->ItemLookupCode,
+            'description' => $item->Description,
+            'quantity_requested' => (float) $item->pivot->quantity,
+        ]));
+
+        $missing = $ordered
+            ->filter(fn ($item) => $item->quantity_requested > 0 && !in_array($item->item_id, $issuedIds, true))
+            ->unique('item_id')
+            ->values();
+
+        return $request || $missing->isNotEmpty() ? $missing : null;
+    }
+
     /**
      * One row per item received by this commit, with the dates of its latest
      * batch. When the receipt log is unknown, every ordered or received item is
@@ -156,6 +209,18 @@ class CommitTransferPdfBuilder
                 'expire_date' => $latest?->expire_date,
             ];
         })->values();
+    }
+
+    /** Who received: the cashier RMS logged on the latest receipt. */
+    private function receiverName(PurchaseOrder $order): ?string
+    {
+        try {
+            $storeId = (int) DB::table('Configuration')->value('StoreID');
+            return $this->receipts->receiverName((int) $order->ID, $storeId);
+        } catch (\Throwable $e) {
+            Log::warning("PO {$order->ID} receiver name read failed", ['error' => $e->getMessage()]);
+            return null;
+        }
     }
 
     /** The receipt history only labels the PDF; a failure leaves its columns out. */
@@ -203,12 +268,27 @@ class CommitTransferPdfBuilder
         }
     }
 
+    /** Batches with the same expiry date become one, their quantities added. */
+    private function mergeByExpiry($infos)
+    {
+        return $infos
+            ->groupBy(fn ($info) => $info->expire_date ? date('Y-m-d', strtotime((string) $info->expire_date)) : '')
+            ->map(fn ($batches) => (object) [
+                'quantity_issued' => $batches->sum('quantity_issued'),
+                'quantity_IN' => $batches->sum('quantity_IN'),
+                'production_date' => $batches->first()->production_date,
+                'expire_date' => $batches->first()->expire_date,
+                'SN' => $batches->first()->SN,
+            ])
+            ->values();
+    }
+
     /**
      * One row per batch. Diff is a reconciliation total, so it is shown only on
      * the last batch row of an item (null on the others), like quantity_requested
      * is shown only on the first row.
      *   from_store (OUT) / supplier / return_to_supplier: Diff = issued - ordered
-     *   to_store   (IN) : Diff = total received (QuantityReceivedToDate) - issued
+     *   to_store   (IN) : Diff = arrived (recorded total, plus any typed beyond issued) - issued
      * Received now / total received sit on the first row, like quantity_requested.
      */
     private function transformItems(
@@ -244,19 +324,47 @@ class CommitTransferPdfBuilder
                 continue;
             }
 
+            // Transfer notes list an item once per expiry date, with all its
+            // receipts combined; other notes keep one row per batch.
+            $infos = $entry->infos;
+            if (in_array($perspective, ['to_store', 'from_store'], true)) {
+                $infos = $this->mergeByExpiry($infos);
+                if (!empty($entryReceipts)) {
+                    $entryReceipts = [[
+                        'qty' => array_sum(array_column($entryReceipts, 'qty')),
+                        'at' => max(array_column($entryReceipts, 'at')),
+                    ]];
+                }
+            }
+
             $firstRow = count($items);
             $cumulativeIssued = 0;
             $isFirstRow = true;
-            $lastIndex = $entry->infos->count() - 1;
+            $lastIndex = $infos->count() - 1;
             $issuedVsOrdered = $perspective !== 'to_store' && $perspective !== 'default';
+            // RMS caps the recorded total at the issued quantity, so units beyond
+            // it show only in what the receiver typed (quantity_IN).
+            $typed = (float) $entry->infos->sum('quantity_IN');
+            $extra = !$issuedVsOrdered && $typed > $totalIssued && $receivedToDate >= $totalIssued
+                ? max(0, $typed - $receivedToDate)
+                : 0;
+            $arrived = $receivedToDate + $extra;
+            if ($extra > 0) {
+                if ($entryReceivedNow > 0) {
+                    $entryReceivedNow += $extra;
+                }
+                if (!empty($entryReceipts)) {
+                    $entryReceipts[array_key_last($entryReceipts)]['qty'] += $extra;
+                }
+            }
 
-            foreach ($entry->infos as $index => $info) {
+            foreach ($infos as $index => $info) {
                 $cumulativeIssued += $info->quantity_issued ?? 0;
 
                 $diff = $index === $lastIndex
                     ? ($issuedVsOrdered
                         ? $cumulativeIssued - $quantityRequested
-                        : $receivedToDate - $totalIssued)
+                        : $arrived - $totalIssued)
                     : null;
 
                 $items[] = [
@@ -264,7 +372,7 @@ class CommitTransferPdfBuilder
                     'description' => $entry->ItemDescription,
                     'quantity_requested' => $isFirstRow ? $quantityRequested : null,
                     'quantity_received' => $entry->QuantityReceived,
-                    'quantity_received_to_date' => $isFirstRow ? $entry->QuantityReceivedToDate : null,
+                    'quantity_received_to_date' => $isFirstRow ? $arrived : null,
                     'quantity_received_now' => $isFirstRow ? $entryReceivedNow : null,
                     'quantity_IN' => $info->quantity_IN ?? 0,
                     'production_date' => $info->production_date,
@@ -300,6 +408,7 @@ class CommitTransferPdfBuilder
 
             for ($row = $firstRow; $row < count($items); $row++) {
                 $items[$row]['not_received'] = $receivedToDate <= 0;
+                $items[$row]['not_issued'] = !$this->isIssued($entry);
             }
         }
 

@@ -2,6 +2,7 @@
 
 namespace App\Services\Commit;
 
+use App\Models\Cashier;
 use App\Models\InventoryTransferLog;
 
 /**
@@ -52,6 +53,13 @@ class CommitReceiptLog
                 'at'  => (string) $row->DateTransferred,
             ])->values()->all())
             ->all();
+    }
+
+    public function receiverName(int $orderId, int $storeId): ?string
+    {
+        $cashierId = $this->baseQuery($orderId, $storeId)->orderByDesc('ID')->value('CashierID');
+
+        return $cashierId ? Cashier::find($cashierId)?->Name : null;
     }
 
     /**

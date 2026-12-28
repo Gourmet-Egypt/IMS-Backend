@@ -100,13 +100,13 @@
         </td>
         <td>
             <span class="bold1">GE Receiver name: </span>
-            {{ $condition->receiver_name ?? '' }}
+            {{ $receiverName ?? '' }}
         </td>
     </tr>
     <tr>
         <td>
             <span class="bold1">Item Temp: </span>
-            {{ $condition->item_temp ?? '' }}
+            {{ $itemTemp ?? '' }}
         </td>
         <td>
             <span class="bold1">Car Temperature (In): </span>
@@ -126,7 +126,7 @@
     <tr>
         <td>
             <span class="bold1">Delivery Permit Number: </span>
-            {{ $condition->delivery_permit_number ?? '' }}
+            {{ $permitNumber ?? '' }}
         </td>
         <td>
             <span class="bold1">TRF Division: </span>
