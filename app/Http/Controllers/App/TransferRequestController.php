@@ -68,6 +68,7 @@ class TransferRequestController extends Controller
             'supplier_id' => $supplierId,
             'status' => TransferRequestStatusEnum::OPEN->value,
             'delivery_date' => $request->input('delivery_date'),
+            'is_bonus' => $request->boolean('is_bonus'),
         ]);
 
         return $this->success(

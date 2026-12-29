@@ -20,6 +20,7 @@ class TransferStatusResource extends JsonResource
                 'title' => $this->POtitle,
                 'number' => $this->PONumber,
                 'type' => (int) $this->POType,
+                'is_bonus' => $this->isBonus(),
                 'created_at' => $this->DateCreated->format('Y-m-d H:i:s'),
             ],
 

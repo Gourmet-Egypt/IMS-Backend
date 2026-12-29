@@ -19,6 +19,7 @@ class PurchaseOrderResource extends JsonResource
             'title' => $this->POTitle,
             'type' => (int) $this->POType,
             'status' => $this->Status,
+            'is_bonus' => $this->isBonus(),
             'from_store_id' => $this->StoreID,
             'from_store_name' => $this->currentStore?->Name,
             'to_store_id' => $this->OtherStoreID,

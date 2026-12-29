@@ -18,6 +18,7 @@ class TransferRequest extends Model
 
     protected $table = 'transfer_requests';
     protected $guarded = [];
+    protected $casts = ['is_bonus' => 'boolean'];
 
     public function conditions(): HasOne
     {

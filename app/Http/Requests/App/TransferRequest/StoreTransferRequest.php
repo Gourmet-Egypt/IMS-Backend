@@ -39,7 +39,7 @@ class StoreTransferRequest extends FormRequest
             ],
 
             'other_store_id' => [
-                Rule::requiredIf(! in_array($type, [
+                Rule::requiredIf(!in_array($type, [
                     TransferRequestTypeEnum::PO->value,
                     TransferRequestTypeEnum::ReturnToSupplier->value,
                 ], true)),
@@ -66,6 +66,7 @@ class StoreTransferRequest extends FormRequest
                 'date',
                 'after_or_equal:today'
             ],
+            'is_bonus' => ['sometimes', 'boolean'],
 
         ];
     }

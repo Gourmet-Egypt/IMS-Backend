@@ -19,6 +19,7 @@ class PurchaseOrderResource extends JsonResource
             'title' => $this->POTitle,
             'store_id' => $this->OtherStoreID,
             'status' => $this->Status,
+            'is_bonus' => $this->isBonus(),
             'created_at' => $this->DateCreated->format('Y-m-d'),
             'entities' => PurchaseOrderEntryResource::collection($this->whenLoaded('entries')),
         ];

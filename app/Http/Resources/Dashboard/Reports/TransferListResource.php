@@ -17,7 +17,8 @@ class TransferListResource extends JsonResource
             'store_receive' => $this->otherStore?->Name,
             'date' => $this->DateCreated,
             'status' => TransferRequestStatusEnum::fromInt($this->Status),
-            'type' => (int) $this->POType
+            'type' => (int) $this->POType,
+            'is_bonus' => $this->isBonus(),
         ];
     }
 }

@@ -208,6 +208,7 @@
                 @else
                     Transfer
                 @endif
+                @include('commit.pdfs.partials.bonus_badge')
             </td>
             <td class="header-right">
                 DATE
