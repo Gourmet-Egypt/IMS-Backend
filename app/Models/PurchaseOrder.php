@@ -356,6 +356,22 @@ class PurchaseOrder extends Model
         });
     }
 
+    public function bonus()
+    {
+        return $this->hasOne(PurchaseOrderBonus::class, 'POID', 'ID');
+    }
+
+    public function isBonus(): bool
+    {
+        // HQ repeats order IDs across stores, and the flag is this store's only.
+        if ($this->getConnectionName() === 'sqlsrv_rms'
+            && (int) $this->StoreID !== (int) DB::table('Configuration')->value('StoreID')) {
+            return false;
+        }
+
+        return (bool) $this->bonus?->isBouns;
+    }
+
     public function processStart()
     {
         return $this->hasOne(PurchaseOrderProcessStart::class, 'purchase_order_id', 'ID');

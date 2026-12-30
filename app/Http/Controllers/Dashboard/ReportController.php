@@ -18,7 +18,7 @@ class ReportController extends Controller
 
     public function transferList()
     {
-        $purchaseOrders = PurchaseOrder::on('sqlsrv_rms')->transferList()->get();
+        $purchaseOrders = PurchaseOrder::on('sqlsrv_rms')->transferList()->with('bonus')->get();
 
         return $this->success(
             status: Response::HTTP_OK,

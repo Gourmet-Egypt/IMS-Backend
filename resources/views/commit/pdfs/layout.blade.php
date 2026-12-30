@@ -21,7 +21,10 @@
                 GOURMETEGYPT.COM | 19339<br>
                 Landline: +202 27370617 / 19 / 21 | Ext
             </td>
-            <td class="header-title">@yield('headerTitle')</td>
+            <td class="header-title">
+                @yield('headerTitle')
+                @include('commit.pdfs.partials.bonus_badge')
+            </td>
             <td class="header-right">
                 DATE
                 <span class="box">

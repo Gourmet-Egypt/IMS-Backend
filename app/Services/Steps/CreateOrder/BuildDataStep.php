@@ -22,6 +22,8 @@ class BuildDataStep
                 "StoreID" => (int) $transferRequest->store_id,
                 "HH_ID" => (string) $transferRequest->id,
                 "CashierID" => $payload->cashier->ID,
+                // The external API spells this key "isBouns".
+                "isBouns" => (bool) $transferRequest->is_bonus,
                 ...$strategy->buildOrderFields($transferRequest),
             ],
             "OrderItems" => $transferRequest->items->map(function ($item) {

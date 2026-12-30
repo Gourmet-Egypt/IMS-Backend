@@ -27,7 +27,7 @@ class PurchaseOrderController extends Controller
 
     public function index(): \Illuminate\Http\JsonResponse
     {
-        $purchaseOrders = PurchaseOrder::storeFilter()->get();
+        $purchaseOrders = PurchaseOrder::storeFilter()->with('bonus')->get();
 
         return $this->success(
             status: Response::HTTP_OK,
@@ -50,7 +50,7 @@ class PurchaseOrderController extends Controller
     public function offline(Request $request): \Illuminate\Http\JsonResponse
     {
         $query = PurchaseOrder::Type()
-            ->with(['condition', 'entries', 'entries.infos', 'entries.itemById'])
+            ->with(['condition', 'entries', 'entries.infos', 'entries.itemById', 'bonus'])
             ->where('DateCreated', '>=', '2026-01-01');
 
         if ($request->has('status')) {
